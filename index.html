@@ -1,9 +1,12 @@
 <!doctype html>
 <!--
-RUBRIKGRANSKAREN
+  RUBRIKGRANSKAREN
 
-Idé, design och utveckling: © Joakim Ottosson
-Utvecklad 2020–2026. AI-stödd vidareutveckling.
+  Skapad av Joakim Ottosson.
+  Första versionen utvecklad omkring 2020 och byggd helt självständigt.
+  Vidareutvecklad senare med hjälp av AI.
+
+  © Joakim Ottosson
 -->
 <html lang="sv">
 <head>
@@ -848,6 +851,11 @@ Utvecklad 2020–2026. AI-stödd vidareutveckling.
     }
     .focus-draft-remove:hover { color: #555; text-decoration: underline; }
     .focus-draft-remove:focus-visible { outline: 2px solid #555; }
+    .christmas-hat { position: absolute; left: calc(100% + 4px); top: 0; width: 32px; height: 41.8px; pointer-events: none; }
+    .christmas-hat[hidden] { display: none; }
+    .christmas-hat .hat-motion { transform-origin: 16px 22px; animation: hat-wiggle 2s ease-in-out 5 both; }
+    @keyframes hat-wiggle { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-36deg); } }
+    @media (prefers-reduced-motion: reduce) { .christmas-hat .hat-motion { animation: none; } }
   </style>
 </head>
 
@@ -863,7 +871,7 @@ Utvecklad 2020–2026. AI-stödd vidareutveckling.
           title="Visa demonstrationsvideo" aria-label="Info – demonstrationsvideo"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></svg>
-        </a></div>
+        </a><svg id="christmas-hat" class="christmas-hat" viewBox="0 0 32 41.8" aria-hidden="true" hidden><g class="hat-motion"><g transform="translate(16 22) rotate(18) scale(.65)"><path d="M-10 9 Q-9 -15 5 -17 Q13 -16 14 -6 L6 -9 L10 9Z" fill="#c90000"/><rect x="-12" y="6" width="24" height="6" rx="3" fill="white"/><circle cx="14" cy="-6" r="4.5" fill="white"/></g></g></svg></div>
       <div class="contact">
         <span class="mode-control">
 
@@ -2234,6 +2242,7 @@ Utvecklad 2020–2026. AI-stödd vidareutveckling.
     }
 
     initialize();
+    if (new Date().getMonth() === 11 && byId("video-trigger").hidden) byId("christmas-hat").removeAttribute("hidden");
   </script>
 
   <!-- Cloudflare Web Analytics -->
