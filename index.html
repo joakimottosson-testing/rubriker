@@ -668,7 +668,9 @@
     }
 
     textarea.xl[data-lines='1'] {
-      height: 74px;
+      height: 91.9285714286px;
+      padding-top: 8.9642857143px;
+      padding-bottom: 8.9642857143px;
     }
 
     .mode-control {
@@ -838,6 +840,17 @@
     .history-button:disabled { opacity: .35; cursor: default; }
     .puff-tools > button { height: 20px !important; }
     body:not(.focus-mode) .format-group.is-collapsed > .format-heading .puff-tools { display: none; }
+    .focus-draft-remove {
+      margin-left: auto;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: #888;
+      font: italic 12px 'Courier New', monospace;
+      cursor: pointer;
+    }
+    .focus-draft-remove:hover { color: #555; text-decoration: underline; }
+    .focus-draft-remove:focus-visible { outline: 2px solid #555; }
   </style>
 </head>
 
@@ -2149,6 +2162,33 @@
       if (afterGroup) afterGroup.after(group);
       else document.querySelector('.wrapper').appendChild(group);
       buildFormat({ id, deckId: `deck-${id}`, maxSize: 74 });
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'focus-draft-remove';
+      remove.textContent = 'remove';
+      remove.title = 'Ta bort extra rubrikfält';
+      remove.setAttribute('aria-label', remove.title);
+      group.querySelector('.format-heading').appendChild(remove);
+      remove.addEventListener('click', () => {
+        const keys = [id, `${id}-alt`];
+        for (const key of keys) {
+          clearTimeout(archiveTimers.get(key));
+          archiveTimers.delete(key);
+          saveArchiveVersion(key);
+        }
+        if (keys.includes(imageOwner)) {
+          removeImage(false);
+          document.querySelector('.wrapper').appendChild(imagePanel);
+        }
+        for (const key of keys) {
+          headlineRecords.delete(key);
+          histories.delete(key);
+          historyButtons.delete(key);
+          imageButtons.delete(key);
+        }
+        if (keys.includes(activeSourceId)) activeSourceId = ({1: 'focus-1', 2: 'xl-2', 3: 'xl-3'})[lines];
+        group.remove();
+      });
       for (const key of [id, `${id}-alt`]) {
         const record = headlineRecords.get(key);
         bindRecord(record);
