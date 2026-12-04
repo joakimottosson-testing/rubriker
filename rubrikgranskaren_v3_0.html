@@ -1,0 +1,2210 @@
+<!doctype html>
+<!--
+  RUBRIKGRANSKAREN
+
+  Skapad av Joakim Ottosson.
+  Första versionen utvecklad omkring 2020 och byggd helt självständigt.
+  Vidareutvecklad senare med hjälp av AI.
+
+  © Joakim Ottosson
+-->
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rubrikgranskaren</title>
+
+  <!-- Rubrikgranskaren: vitt R på röd botten. -->
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='11' fill='%23E60000'/%3E%3Ctext x='32' y='47' text-anchor='middle' font-family='Arial,sans-serif' font-size='49' font-weight='900' fill='white'%3ER%3C/text%3E%3C/svg%3E"
+  >
+
+  <style>
+    /*
+     * Rubrikgranskaren v3.0
+     *
+     * Kalibrerade mått som inte bör ändras utan visuell kontroll mot sajten:
+     * - Standardrubrik: 375 px
+     * - Regular: 375 px (proportionellt skalad)
+     * - Nedryck: 340 px (332 px effektiv textbredd)
+     * - Rubrikmätning: 16 px säkerhetsmarginal
+     */
+
+    :root {
+      --page-background: #fffec8;
+      --alternative-background: #fff4b8;
+      --field-background: #fff;
+      --muted-text: #555;
+      --focus-color: #005bd1;
+      --headline-width: 375px;
+      --regular-width: 375px;
+      --deck-width: 375px;
+    }
+
+    @font-face {
+      font-family: ABMonument;
+      src: url('https://cdn.aftonbladet.se/fonts/ABMonumentGroteskHeadline/ABMonumentGroteskHeadline-Bold750.woff2') format('woff2');
+      font-display: swap;
+    }
+
+    @font-face {
+      font-family: ABMonumentRegular;
+      src: url('https://cdn.aftonbladet.se/fonts/ABMonumentGrotesk/ABMonumentGrotesk-Regular.woff2') format('woff2');
+      font-display: swap;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--page-background);
+      color: #000;
+      font-family: ABMonument, sans-serif;
+    }
+
+    /* Behåll horisontell position när Fokus ändrar sidans höjd. */
+
+    html {
+      scrollbar-gutter: stable;
+    }
+
+    /* Sidhuvud och tvåspaltslayout. */
+
+    .layout {
+      overflow-anchor: none;
+      display: grid;
+      grid-template-columns: 383px var(--headline-width);
+      gap: 24px 32px;
+      align-items: start;
+      max-width: 834px;
+      margin: 24px auto;
+      padding: 0 22px;
+    }
+
+    .sidebar {
+      grid-column: 1 / -1;
+      color: var(--muted-text);
+      font-family: 'Courier New', monospace;
+    }
+
+    .sidebar .title {
+      font-size: 38px;
+      letter-spacing: .06em;
+      line-height: 1.1;
+      position: relative;
+      width: var(--headline-width);
+    }
+
+    .title-wordmark {
+      display: block;
+      width: 100%;
+      height: 1.1em;
+      overflow: visible;
+    }
+
+    .contact {
+      margin-top: 4px;
+      width: calc(var(--headline-width) + 27px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0;
+      white-space: nowrap;
+      font-size: 12px;
+      font-style: italic;
+    }
+
+    .contact a {
+      color: var(--focus-color);
+      text-decoration: none;
+    }
+
+    .title .help-link {
+      display: inline-flex;
+      position: absolute;
+      left: calc(100% + 4px);
+      top: 0;
+      width: 32px;
+      justify-content: center;
+      color: #999;
+      text-decoration: none;
+    }
+    .title .help-link svg {
+      width: 14px;
+      height: 14px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.5;
+      stroke-linecap: round;
+    }
+    .title .help-link:hover { color: var(--muted-text); }
+    .title .help-link[hidden] { display: none; }
+
+    /* Diskreta ikoner i sidhuvudets länkar. */
+
+    .contact .header-link-icon {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      margin-right: 3px;
+      vertical-align: -1px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.6;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* Arkiv: dolt tills användaren öppnar det. */
+
+    .archive-trigger {
+      border: 0;
+      padding: 0;
+      background: none;
+      color: var(--muted-text);
+      font: inherit;
+      cursor: pointer;
+    }
+
+    .archive-trigger:hover {
+      text-decoration: underline;
+    }
+
+    .archive-panel {
+      grid-column: 1 / -1;
+      background: #fffdf0;
+      border: 0;
+      padding: 12px;
+      font: 13px Arial, sans-serif;
+      max-height: 320px;
+      overflow: auto;
+    }
+
+    .archive-panel[hidden] {
+      display: none;
+    }
+
+    .archive-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+
+    .archive-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .archive-search-toggle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border: 0;
+      background: transparent;
+      color: #888;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .archive-search-toggle:hover {
+      color: #555;
+    }
+
+    .archive-search-toggle:focus-visible {
+      outline: 2px solid var(--focus-color);
+      outline-offset: 2px;
+    }
+
+    .archive-search-toggle svg {
+      width: 17px;
+      height: 17px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.7;
+      stroke-linecap: round;
+    }
+
+    .archive-search-input {
+      width: 100%;
+      padding: 7px 2px;
+      margin: 0 0 9px;
+      border: 0;
+      border-bottom: 1px solid #d8d5bb;
+      outline: 0;
+      background: transparent;
+      color: #111;
+      font: 13px Arial, sans-serif;
+    }
+
+    .archive-search-input:focus {
+      border-bottom-color: #777;
+    }
+
+    .archive-search-input[hidden] {
+      display: none;
+    }
+
+    .archive-list {
+      display: grid;
+      gap: 5px;
+    }
+
+    .archive-entry {
+      width: 100%;
+      border: 0;
+      background: white;
+      padding: 9px 10px;
+      text-align: left;
+      cursor: pointer;
+      color: #111;
+    }
+
+    .archive-entry:hover, .archive-entry:focus-visible {
+      background: #fff4b8;
+    }
+
+    .archive-entry small {
+      display: block;
+      color: #777;
+      margin-bottom: 3px;
+    }
+
+    /* Arkivets rubriker behåller 17 px men får samma radfördelning som originalet.
+           Bredden beräknas separat för varje sparad version i JavaScript. */
+
+    .archive-entry strong {
+      display: block;
+      width: max-content;
+      max-width: 100%;
+      font-family: ABMonument, sans-serif;
+      font-size: 17px;
+      font-weight: 750;
+      letter-spacing: -.02em;
+      line-height: 1.1;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .archive-entry span {
+      display: block;
+      margin-top: 3px;
+    }
+
+    /* Rubrik- och nedrycksfält. */
+
+    .wrapper {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .format-group {
+      min-width: 0;
+    }
+
+    .label {
+      margin: 0 0 4px 2px;
+      color: var(--muted-text);
+      font: 13px Arial, sans-serif;
+    }
+
+    .box,
+    .deck-box {
+      background: var(--field-background);
+      padding: 0 4px;
+    }
+
+    .box {
+      width: var(--headline-width);
+    }
+
+    .box.regular-box {
+      width: var(--regular-width);
+    }
+
+    .deck-box {
+      padding: 0 4.411765px;
+      width: var(--deck-width);
+      position: relative;
+    }
+
+    /* Kopiera nedryck: ikonen ligger utanför textytan och ändrar inte radbrytning. */
+
+    .copy-deck {
+      position: absolute;
+      left: calc(100% + 4px);
+      top: 0;
+      margin-left: 0;
+    }
+
+    .box-gap {
+      margin-bottom: 10px;
+    }
+
+    .deck-gap {
+      margin-top: 10px;
+    }
+
+    textarea {
+      width: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      resize: none;
+      border: 0;
+      outline: 0;
+      background: var(--field-background);
+      color: #000;
+      font-family: ABMonument, sans-serif;
+      font-weight: 750;
+      letter-spacing: -.02em;
+      line-height: 1;
+    }
+
+    /* Diskretare textmarkör i rubrikfälten; storleken styrs av typsnittet. */
+
+    textarea.regular,
+    textarea.large,
+    textarea.xl {
+      caret-color: #aaa;
+      white-space: normal;
+      word-break: normal;
+      overflow-wrap: normal;
+    }
+
+    textarea.regular {
+      height: 91.9285714286px;
+      font-size: 45.9642857143px;
+    }
+
+    textarea.large {
+      font-size: 54px;
+    }
+
+    textarea.large[data-lines='2'] {
+      height: 108px;
+    }
+
+    textarea.large[data-lines='3'] {
+      height: 162px;
+    }
+
+    textarea.xl {
+      font-size: 74px;
+    }
+
+    textarea.xl[data-lines='2'] {
+      height: 148px;
+    }
+
+    textarea.xl[data-lines='3'] {
+      height: 222px;
+    }
+
+    .decktext {
+      height: 42.352941px;
+      font-family: ABMonumentRegular, sans-serif;
+      font-size: 18px;
+      line-height: 1.2;
+    }
+
+    .decktext::placeholder {
+      color: #aaa;
+      font-size: 15.441176px;
+      font-style: italic;
+    }
+
+    /* Gemensamma klickbara etiketter och små kontroller. */
+
+    .clickable-heading {
+      appearance: none;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      cursor: pointer;
+      font: inherit;
+      text-align: left;
+    }
+
+    .clickable-heading:focus-visible {
+      outline: 2px solid var(--muted-text);
+      outline-offset: 3px;
+    }
+
+    .preview-toggle:focus-visible {
+      outline: 2px solid var(--muted-text);
+      outline-offset: 3px;
+    }
+
+    .variant-button:focus-visible {
+      outline: 2px solid var(--muted-text);
+      outline-offset: 2px;
+    }
+
+    .copy-headline:focus-visible,
+    .copy-deck:focus-visible {
+      outline: 2px solid var(--muted-text);
+      outline-offset: 1px;
+    }
+
+    .format-heading {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: var(--headline-width);
+      max-width: 100%;
+    }
+
+    .variant-button {
+      margin: -12px -11px -12px -6px;
+      padding: 12px 14px 12px 6px;
+      border: 0;
+      background: transparent;
+      color: #aaa;
+      cursor: pointer;
+      font: 18px / 1 Arial, sans-serif;
+    }
+
+    .variant-button:hover {
+      color: var(--muted-text);
+    }
+
+    .copy-headline,
+    .copy-deck,
+    .clear-headline {
+      display: inline-flex;
+      flex: none;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 30px;
+      margin-left: auto;
+      padding: 0;
+      border: 0;
+      border-radius: 3px;
+      background: transparent;
+      color: #999;
+      cursor: pointer;
+    }
+
+    .clear-headline {
+      margin-left: 0;
+      color: #aaa;
+    }
+
+    .clear-headline:hover,
+    .copy-headline:hover,
+    .copy-deck:hover {
+      color: var(--muted-text);
+    }
+
+    .clear-headline:focus-visible {
+      outline: 2px solid var(--muted-text);
+      outline-offset: 1px;
+    }
+
+    .copy-headline.copied,
+    .copy-deck.copied {
+      color: #238a61;
+    }
+
+    .clear-headline svg,
+    .copy-headline svg,
+    .copy-deck svg {
+      width: 15px;
+      height: 15px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linejoin: round;
+    }
+
+    .format-heading, .alternative-copy-heading { position: relative; }
+
+    /* Tillfällig hopfällning av format i Classic; inget sparas. */
+
+    body:not(.focus-mode) .format-group.is-collapsed > .box,
+    body:not(.focus-mode) .format-group.is-collapsed > .deck-box,
+    body:not(.focus-mode) .format-group.is-collapsed > .alternative-block {
+      display: none;
+    }
+
+    .collapse-format {
+      flex: none;
+      border: 0;
+      background: transparent;
+      color: #999;
+      font: 17px/1 Arial, sans-serif;
+      cursor: pointer;
+      width: 18px;
+      height: 24px;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .collapse-format svg {
+      width: 14px;
+      height: 14px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.7;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    body.focus-mode .collapse-format {
+      display: none;
+    }
+
+    .collapse-format:hover {
+      color: #555;
+    }
+
+    .collapse-format:focus-visible {
+      outline: 2px solid #555;
+    }
+
+    body:not(.focus-mode) .format-group.is-collapsed .format-heading {
+      margin-bottom: 0;
+    }
+
+    /* Alternativa rubrikförslag. */
+
+    .alternative-block {
+      display: grid;
+      grid-template-rows: 0fr;
+      margin-top: 0;
+      transition: grid-template-rows 130ms ease-out, margin-top 130ms ease-out;
+    }
+
+    .alternative-block.is-open {
+      grid-template-rows: 1fr;
+      margin-top: 14px;
+    }
+
+    .alternative-block-inner {
+      min-height: 0;
+      overflow: hidden;
+      visibility: hidden;
+      background: transparent;
+      transition: visibility 0s linear 130ms;
+    }
+
+    .alternative-block.is-open .alternative-block-inner {
+      visibility: visible;
+      overflow: visible;
+      /* Visa rensningskrysset utanför alternativets högerkant. */
+      transition-delay: 0s;
+    }
+
+    .alternative-block-inner > .label {
+      width: var(--headline-width);
+      max-width: 100%;
+      margin: 0 0 8px;
+      padding: 6px 4px;
+      background: var(--alternative-background);
+      color: var(--muted-text);
+    }
+
+    .alternative-block-inner.regular-alternative > .label {
+      width: var(--regular-width);
+    }
+
+    .alternative-block-inner .box,
+    .alternative-block-inner .deck-box {
+      max-width: 100%;
+    }
+
+    .alternative-copy-heading {
+      display: flex;
+      align-items: center;
+    }
+
+    /* Bilden är en del av den redigerbara puffen. */
+    .preview-area { position: sticky; top: 24px; min-width: 0; }
+    .image-toggle { border: 0; background: transparent; color: #999; cursor: pointer;
+      padding: 0; width: 24px; height: 30px; display: inline-flex; align-items: center;
+      justify-content: center; flex: none; margin-left: auto; }
+    .image-toggle svg { width: 15px; height: 15px; fill: none; stroke: currentColor;
+      stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+    .image-toggle:hover, .image-toggle[aria-expanded="true"] { color: #555; }
+
+    .inline-image { position: relative; width: var(--headline-width); max-width: 100%; background: white; }
+    .inline-image.regular-image { width: var(--regular-width); }
+    .inline-image[hidden], .inline-image [hidden] { display: none; }
+    .inline-image img { display: block; width: 100%; height: auto; cursor: grab; }
+    .inline-image .empty-image { display: flex; align-items: center; justify-content: center;
+      aspect-ratio: 1500 / 549; background: #eee; color: #999; cursor: pointer; font: 14px Arial,sans-serif; }
+    .inline-image .empty-image[hidden] { display: none; }
+    .inline-image .empty-image.drag { background: #fff2a3; }
+    .inline-image .remove-image { position: absolute; top: 6px; right: 6px; border: 0;
+      border-radius: 50%; width: 28px; height: 28px; background: #000a; color: white; cursor: pointer; font: 20px Arial; }
+    body:not(.focus-mode) .format-group.is-collapsed > .inline-image { display: none; }
+
+    /* Fokus: samma XL-redigerare som i översikten, men bara 1/2/3 rader. */
+
+    .focus-only {
+      display: none;
+    }
+
+    body.focus-mode .overview-only {
+      display: none;
+    }
+
+    body.focus-mode .focus-only {
+      display: block;
+    }
+
+    textarea.xl[data-lines='1'] {
+      height: 74px;
+    }
+
+    .mode-control {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      position: relative;
+    }
+
+    .mode-label {
+      border: 0;
+      background: none;
+      padding: 0;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    .mode-switch {
+      display: inline-flex;
+      align-items: center;
+      width: 30px;
+      height: 17px;
+      padding: 2px;
+      border: 0;
+      border-radius: 20px;
+      background: #aaa;
+      cursor: pointer;
+      vertical-align: middle;
+    }
+
+    .mode-switch::after {
+      content: '';
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: white;
+      transition: transform .12s;
+    }
+
+    .mode-switch[aria-checked='true'] {
+      background: #238a61;
+    }
+
+    .mode-switch[aria-checked='true']::after {
+      transform: translateX(13px);
+    }
+
+    .mode-switch:focus-visible, .mode-label:focus-visible {
+      outline: 2px solid var(--focus-color);
+      outline-offset: 3px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .alternative-block,
+      .alternative-block-inner {
+        transition: none;
+      }
+    }
+
+    /* Engångsintroduktion for Fokus, utan ram eller bakgrundsplatta. */
+
+    .focus-intro {
+      margin-top: 24px;
+      max-width: 375px;
+      color: #555;
+      font-family: 'Courier New', Courier, monospace;
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
+    .focus-intro[hidden] {
+      display: none;
+    }
+
+    .focus-intro-title {
+      margin: 0 0 10px;
+      font-size: 21px;
+      font-weight: bold;
+      line-height: 1.2;
+    }
+
+    .focus-intro p {
+      margin: 0;
+    }
+
+    /* Info: diskret videofönster utan ram, ovanpa arbetsytan. */
+
+    .video-popover {
+      position: fixed;
+      z-index: 50;
+      width: min(834px, calc(100vw - 32px));
+      max-height: calc(100vh - 32px);
+      overflow-y: auto;
+      padding: 8px;
+      background: var(--page-background);
+      box-shadow: 0 5px 22px rgba(0, 0, 0, .16);
+    }
+
+    .video-popover[hidden] {
+      display: none;
+    }
+
+    .video-popover-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+      color: var(--muted-text);
+      font: 13px Arial, sans-serif;
+    }
+
+    .video-popover-close {
+      width: 30px;
+      height: 30px;
+      border: 0;
+      background: transparent;
+      color: var(--muted-text);
+      font: 20px Arial, sans-serif;
+      cursor: pointer;
+    }
+
+    .video-popover-close:hover {
+      color: #000;
+    }
+
+    .video-popover iframe {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      max-height: calc(100vh - 95px);
+      border: 0;
+      background: #eee;
+    }
+
+    /* Vertikal verktygsrad utanfor puffens hogerkant. */
+    .format-heading, .alternative-copy-heading { min-height: 30px; }
+    .format-heading:has(+ .regular-box),
+    .format-heading:has(+ .regular-image) { width: var(--regular-width); }
+    .format-heading { margin-left: 0; padding-left: 2px; }
+    .copy-deck { left: calc(var(--headline-width) + 4px); }
+    .puff-tools {
+      position: absolute;
+      left: calc(100% + 4px);
+      top: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0;
+      width: 32px;
+      z-index: 1;
+    }
+    .alternative-copy-heading .puff-tools { top: calc(100% + 8px); }
+    .puff-tools .clear-headline,
+    .puff-tools .copy-headline,
+    .puff-tools .image-toggle,
+    .puff-tools .history-button {
+      position: static;
+      transform: none;
+      margin: 0;
+      width: 32px;
+      height: 24px;
+    }
+    .history-button { border: 0; background: transparent; color: #999; cursor: pointer; display: grid; place-items: center; padding: 0; }
+    .history-button svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .history-button:hover { color: #555; }
+    .history-button:disabled { opacity: .35; cursor: default; }
+    .puff-tools > button { height: 20px !important; }
+    body:not(.focus-mode) .format-group.is-collapsed > .format-heading .puff-tools { display: none; }
+  </style>
+</head>
+
+<body>
+  <div class="layout" id="layout">
+    <aside class="sidebar">
+      <div class="title"><svg class="title-wordmark" viewBox="0 0 375 41.8" role="img" aria-label="RUBRIKGRANSKARE"><text x="0" y="34.5" fill="currentColor" font-family="Courier New, monospace" font-size="38" letter-spacing="0" textLength="375" lengthAdjust="spacing">RUBRIKGRANSKARE</text></svg><a
+          class="help-link"
+          id="video-trigger" hidden
+          href="https://drive.google.com/file/d/1SWDvGUG_xaz2xifz8poDpf90jYG_v-7D/view"
+          aria-expanded="false"
+          aria-controls="video-popover"
+          title="Visa demonstrationsvideo" aria-label="Info – demonstrationsvideo"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></svg>
+        </a></div>
+      <div class="contact">
+        <span class="mode-control">
+
+          <button
+            type="button"
+            class="mode-label"
+            id="focus-label"
+            title="Växla mellan Översikt och Fokus"
+          >Fokus</button>
+          <button type="button" class="mode-switch" id="focus-toggle" role="switch"
+                  aria-checked="false" aria-label="Fokusläge av" title="Visa endast 1, 2 och 3 rader"></button>
+        </span><span aria-hidden="true">·</span>
+        <button
+          type="button"
+          class="archive-trigger"
+          id="archive-toggle"
+          aria-expanded="false"
+          aria-controls="archive-panel"
+        >
+          <svg class="header-link-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 2.6-6.4"/>
+            <path d="M3 4v5h5"/>
+            <path d="M12 7v5l3 2"/>
+          </svg>Arkiv
+        </button><span aria-hidden="true">·</span><span>Contact:
+        <a href="mailto:joakim.ottosson@schibsted.com">Joakim Ottosson</a></span><span aria-hidden="true">·</span><span>v3.0</span>
+      </div>
+    </aside>
+
+    <section class="archive-panel" id="archive-panel" hidden aria-label="Rubrikarkiv">
+      <div class="archive-header">
+        <strong>Senaste 24 timmarna</strong>
+        <div class="archive-header-actions">
+          <span id="archive-count"></span>
+          <button
+            type="button"
+            class="archive-search-toggle"
+            id="archive-search-toggle"
+            aria-label="Sök i arkivet"
+            aria-expanded="false"
+            aria-controls="archive-search"
+            title="Sök rubrik"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="10.5" cy="10.5" r="6.5"></circle>
+              <path d="m15.5 15.5 5 5"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <input
+        id="archive-search"
+        class="archive-search-input"
+        type="search"
+        placeholder="Sök rubrik…"
+        aria-label="Sök bland sparade rubriker"
+        autocomplete="off"
+        hidden
+      >
+      <div class="archive-list" id="archive-list"></div>
+    </section>
+
+    <main class="wrapper">
+      <div class="format-group overview-only">
+        <div class="label">Regular · 2 rader</div>
+        <div class="box regular-box box-gap">
+          <textarea class="regular" id="regular-2"></textarea>
+        </div>
+        <div class="deck-box">
+          <textarea class="decktext" id="deck-1" placeholder="nedryck"></textarea>
+        </div>
+      </div>
+
+      <div class="format-group overview-only">
+        <div class="label">Large · 2 rader</div>
+        <div class="box">
+          <textarea class="large" data-lines="2" id="large-2"></textarea>
+        </div>
+        <div class="deck-box deck-gap">
+          <textarea class="decktext" id="deck-2" placeholder="nedryck"></textarea>
+        </div>
+      </div>
+
+      <div class="format-group overview-only">
+        <div class="label">Large · 3 rader</div>
+        <div class="box">
+          <textarea class="large" data-lines="3" id="large-3"></textarea>
+        </div>
+        <div class="deck-box deck-gap">
+          <textarea class="decktext" id="deck-3" placeholder="nedryck"></textarea>
+        </div>
+      </div>
+
+      <div class="format-group focus-only" id="focus-one-group">
+        <div class="label">1 rad</div>
+        <div class="box">
+          <textarea class="xl" data-lines="1" id="focus-1"></textarea>
+        </div>
+        <div class="deck-box deck-gap">
+          <textarea class="decktext" id="deck-focus-1" placeholder="nedryck"></textarea>
+        </div>
+      </div>
+
+      <div class="format-group">
+        <div class="label">XL · 2 rader</div>
+        <div class="box">
+          <textarea class="xl" data-lines="2" id="xl-2"></textarea>
+        </div>
+        <div class="deck-box deck-gap">
+          <textarea class="decktext" id="deck-4" placeholder="nedryck"></textarea>
+        </div>
+      </div>
+
+      <div class="format-group">
+        <div class="label">XL · 3 rader</div>
+        <div class="box">
+          <textarea class="xl" data-lines="3" id="xl-3"></textarea>
+        </div>
+        <div class="deck-box deck-gap">
+          <textarea class="decktext" id="deck-5" placeholder="nedryck"></textarea>
+        </div>
+      </div>
+    </main>
+
+    <section class="preview-area" id="preview-area">
+      <div class="focus-intro" id="focus-intro" hidden aria-label="Introduktion till Fokus">
+        <div class="focus-intro-title">Ny vy: Fokus</div>
+        <p>Sätt rubrik på 1, 2 eller 3 rader i valfri storlek. Tänk på att storleken ska spegla nyhetsvärdet.</p>
+      </div>
+    </section>
+  </div>
+
+
+  <!-- Fyll iframe.src först när användaren öppnar videon. -->
+  <aside class="video-popover" id="video-popover" hidden aria-label="Demonstrationsvideo">
+    <div class="video-popover-heading">
+      <span>Info om Rubrikgranskaren</span>
+      <button
+        type="button"
+        class="video-popover-close"
+        id="video-close"
+        aria-label="Stäng video"
+        title="Stäng"
+      >×</button>
+    </div>
+    <iframe id="video-frame" title="Demonstrationsvideo" allow="autoplay; fullscreen"></iframe>
+  </aside>
+
+  <script>
+    'use strict';
+
+    /*
+     * Kodstruktur
+     * 1. Konfiguration och tillstånd
+     * 2. Rubrikformat, alternativ, kopiering och rensning
+     * 3. Rubrikmätning och inklistring
+     * 4. Förhandsvisningar
+     * 5. Bildhantering
+     * 6. Lokalt rubrikarkiv
+     * 7. Fokusläge, video och initiering
+     */
+
+    // -------------------------------------------------------------------------
+    // 1. Konfiguration och tillstånd
+    // -------------------------------------------------------------------------
+
+    const BASE_FORMATS = [
+      { id: 'regular-2', deckId: 'deck-1', maxSize: 45.9642857143 },
+      { id: 'large-2', deckId: 'deck-2', maxSize: 54 },
+      { id: 'large-3', deckId: 'deck-3', maxSize: 54 },
+      { id: 'focus-1', deckId: 'deck-focus-1', maxSize: 74 },
+      { id: 'xl-2', deckId: 'deck-4', maxSize: 74 },
+      { id: 'xl-3', deckId: 'deck-5', maxSize: 74 }
+    ];
+
+    const HEADLINE_MIN_SIZE = 16;
+    const HEADLINE_MEASUREMENT_MARGIN = 16;
+    const SIDE_TITLE_MIN_SIZE = 8;
+    const SIDE_TITLE_MAX_SIZE = 54;
+    const DEFAULT_ACTIVE_SOURCE = 'large-2';
+
+    const COPY_ICON = `
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="8" y="8" width="12" height="12" rx="1.5"></rect>
+        <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"></path>
+      </svg>
+    `;
+
+    const CHECK_ICON = `
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="m4 12 5 5L20 6"></path>
+      </svg>
+    `;
+
+    const byId = id => document.getElementById(id);
+
+    const headlineRecords = new Map();
+    let activeSourceId = DEFAULT_ACTIVE_SOURCE;
+    let imageObjectUrl = null;
+
+    const headlineMirror = createMeasurementElement();
+
+    function createMeasurementElement() {
+      const element = document.createElement('div');
+      element.setAttribute('aria-hidden', 'true');
+      Object.assign(element.style, {
+        position: 'absolute',
+        top: '0',
+        left: '-10000px',
+        margin: '0',
+        padding: '0',
+        visibility: 'hidden',
+        pointerEvents: 'none',
+        whiteSpace: 'pre-wrap',
+        overflowWrap: 'normal',
+        wordBreak: 'normal'
+      });
+      document.body.appendChild(element);
+      return element;
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. Rubrikformat, alternativ, kopiering och rensning
+    // -------------------------------------------------------------------------
+
+    const histories = new Map();
+    const historyButtons = new Map();
+    const HISTORY_LIMIT = 1000;
+    function historyFor(id) {
+      if (!histories.has(id)) histories.set(id, { undo: [], redo: [] });
+      return histories.get(id);
+    }
+    function refreshHistory(id) {
+      const h = historyFor(id), buttons = historyButtons.get(id);
+      if (buttons) { buttons[0].disabled = !h.undo.length; buttons[1].disabled = !h.redo.length; }
+    }
+    function pushHistory(id, entry) {
+      const h = historyFor(id);
+      // Each input event is one undo step; paste and selection replacement
+      // remain atomic. Never merge an entire uninterrupted typing session.
+      h.undo.push(entry);
+      if (h.undo.length > HISTORY_LIMIT) h.undo.shift();
+      h.redo.length = 0;
+      refreshHistory(id);
+    }
+    function textState(record) { return [record.field.value, record.deck.value]; }
+    function rememberText(record, key) {
+      const after = textState(record), before = record.historyText;
+      record.historyText = after;
+      if (before && (before[0] !== after[0] || before[1] !== after[1]))
+        pushHistory(record.field.id, { key, before, after, type: 'text' });
+    }
+    function imageState() { return { owner: imageOwner, file: currentImageFile, visible: !imagePanel.hidden }; }
+    function rememberImage(before, id) {
+      const after = imageState();
+      if (id && (before.owner !== after.owner || before.file !== after.file || before.visible !== after.visible))
+        pushHistory(id, { type: 'image', before, after });
+    }
+    function applyImageState(state) {
+      removeImage(false);
+      const record = headlineRecords.get(state.owner);
+      if (!record) return;
+      openImagePanel(record.field);
+      if (state.file) loadImage(state.file);
+      imagePanel.hidden = !state.visible;
+      imageButtons.get(state.owner).setAttribute('aria-expanded', String(state.visible));
+    }
+    function stepHistory(id, redo = false) {
+      const h = historyFor(id), from = redo ? h.redo : h.undo, to = redo ? h.undo : h.redo;
+      const entry = from.pop(), record = headlineRecords.get(id);
+      if (!entry || !record) return;
+      const state = redo ? entry.after : entry.before;
+      if (entry.type === 'image') applyImageState(state);
+      else {
+        record.field.value = state[0]; record.deck.value = state[1];
+        record.historyText = textState(record);
+        fitHeadline(record.field, record.maxSize);
+        scheduleArchiveSave(id);
+      }
+      to.push(entry); refreshHistory(id);
+    }
+    function createHistoryButton(field, redo) {
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'history-button'; button.disabled = true;
+      button.title = redo ? 'Gör om (⌘ ⇧ Z)' : 'Ångra (⌘ Z)';
+      button.setAttribute('aria-label', button.title);
+      button.innerHTML = redo ? '<svg viewBox="0 0 24 24"><path d="m15 4 5 5-5 5M20 9H9a5 5 0 0 0 0 10h3"/></svg>' : '<svg viewBox="0 0 24 24"><path d="m9 4-5 5 5 5M4 9h11a5 5 0 0 1 0 10h-3"/></svg>';
+      // Pointer hold repeats history steps; keyboard activation remains a single step.
+      let delay = null, repeat = null, pointer = null;
+      function stopRepeat() {
+        clearTimeout(delay);
+        clearInterval(repeat);
+        delay = repeat = null;
+        pointer = null;
+      }
+      function advance() {
+        if (button.disabled) { stopRepeat(); return; }
+        stepHistory(field.id, redo);
+        if (button.disabled) stopRepeat();
+      }
+      button.addEventListener('pointerdown', event => {
+        if (event.button !== 0 || !event.isPrimary || button.disabled) return;
+        event.preventDefault();
+        stopRepeat();
+        pointer = event.pointerId;
+        button.setPointerCapture(pointer);
+        advance();
+        if (pointer === null) return;
+        delay = setTimeout(() => {
+          advance();
+          if (pointer !== null) repeat = setInterval(advance, 100);
+        }, 400);
+      });
+      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+        button.addEventListener(type, stopRepeat);
+      }
+      window.addEventListener('blur', stopRepeat);
+      button.addEventListener('click', event => {
+        if (event.detail === 0) advance();
+      });
+      return button;
+    }
+    function registerHeadline(field, deck, maxSize) {
+      headlineRecords.set(field.id, { field, deck, maxSize, historyText: [field.value, deck.value] });
+    }
+
+    function createCopyButton(field, description, isDeck = false) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = isDeck ? 'copy-headline copy-deck' : 'copy-headline';
+      button.title = isDeck ? 'Kopiera nedryck' : 'Kopiera rubrik';
+      button.setAttribute('aria-label', `Kopiera ${description}`);
+      button.innerHTML = COPY_ICON;
+
+      // Förhindra att mousedown flyttar markören från rubrikfältet.
+      button.addEventListener('pointerdown', event => event.preventDefault());
+
+      let feedbackTimer;
+      button.addEventListener('click', async () => {
+        if (!field.value) return;
+
+        try {
+          await copyText(field.value, field);
+          button.classList.add('copied');
+          button.innerHTML = CHECK_ICON;
+          button.title = 'Kopierat!';
+
+          clearTimeout(feedbackTimer);
+          feedbackTimer = setTimeout(() => {
+            button.classList.remove('copied');
+            button.innerHTML = COPY_ICON;
+            button.title = isDeck ? 'Kopiera nedryck' : 'Kopiera rubrik';
+          }, 1100);
+        } catch (error) {
+          button.title = 'Kunde inte kopiera';
+          console.warn('Kopiering misslyckades:', error);
+        }
+      });
+
+      return button;
+    }
+
+    // Rensa bara det aktuella rubrikparet. Bevara versionen i arkivet först.
+    function createClearButton(field, deck, description) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'clear-headline';
+      button.title = 'Rensa rubrik och nedryck';
+      button.setAttribute('aria-label', `Rensa ${description} och nedryck`);
+      button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+      button.addEventListener('pointerdown', event => event.preventDefault());
+      button.addEventListener('click', () => {
+        if (!field.value && !deck.value) return;
+        // Spara omedelbart: den normala femtonsekunderstimern kan ännu vara aktiv.
+        clearTimeout(archiveTimers.get(field.id));
+        archiveTimers.delete(field.id);
+        saveArchiveVersion(field.id);
+        field.value = '';
+        deck.value = '';
+        const record = headlineRecords.get(field.id);
+        if (record) { fitHeadline(field, record.maxSize); rememberText(record, "clear"); }
+        activeSourceId = field.id;
+
+        field.focus({ preventScroll: true });
+      });
+      return button;
+    }
+
+    async function copyText(value, sourceField) {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(value);
+        return;
+      }
+
+      // Reserv för lokala HTML-filer och webbläsare utan Clipboard API.
+      const helper = document.createElement('textarea');
+      helper.value = value;
+      helper.style.cssText = 'position:fixed;left:-9999px;top:0';
+
+      const previousFocus = document.activeElement;
+      const selectionStart = sourceField.selectionStart;
+      const selectionEnd = sourceField.selectionEnd;
+
+      document.body.appendChild(helper);
+      helper.select();
+      const copied = document.execCommand('copy');
+      helper.remove();
+
+      if (previousFocus && typeof previousFocus.focus === 'function') {
+        previousFocus.focus({ preventScroll: true });
+      }
+      if (previousFocus === sourceField) {
+        sourceField.setSelectionRange(selectionStart, selectionEnd);
+      }
+      if (!copied) {
+        throw new Error('Kopiering misslyckades');
+      }
+    }
+
+    function buildFormat(format) {
+      const originalField = byId(format.id);
+      const originalDeck = byId(format.deckId);
+      const group = originalField.closest('.format-group');
+      const heading = group.querySelector('.label');
+      const headingText = heading.textContent.trim();
+
+      const alternativeId = `${format.id}-alt`;
+      const alternativeDeckId = `${format.deckId}-alt`;
+
+      const headingButton = document.createElement('button');
+      headingButton.type = 'button';
+      headingButton.className = 'clickable-heading';
+      headingButton.textContent = headingText;
+      headingButton.title = 'Visa eller dölj alternativ';
+
+      const toggleButton = document.createElement('button');
+      toggleButton.type = 'button';
+      toggleButton.className = 'variant-button';
+      toggleButton.textContent = '+';
+      toggleButton.title = 'Visa ett extra rubrikförslag';
+      toggleButton.setAttribute('aria-label', `Visa alternativ för ${headingText}`);
+      toggleButton.setAttribute('aria-expanded', 'false');
+      toggleButton.setAttribute('aria-controls', `${alternativeId}-section`);
+
+      // Enbart Classic: dölj/visa hela formatet under aktuell sidladdning.
+      // Text och nedryck ligger kvar i DOM och bevaras vid återöppning.
+      const collapseButton = document.createElement('button');
+      collapseButton.type = 'button';
+      collapseButton.className = 'collapse-format';
+      collapseButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>';
+      collapseButton.title = 'Fäll ihop formatet';
+      collapseButton.setAttribute('aria-label', `Fäll ihop ${headingText}`);
+      collapseButton.setAttribute('aria-expanded', 'true');
+      collapseButton.addEventListener('click', () => {
+        const collapsed = group.classList.toggle('is-collapsed');
+        collapseButton.innerHTML = collapsed
+          ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>'
+          : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>';
+        collapseButton.title = collapsed ? 'Fäll ut formatet' : 'Fäll ihop formatet';
+        collapseButton.setAttribute('aria-label', `${collapsed ? 'Fäll ut' : 'Fäll ihop'} ${headingText}`);
+        collapseButton.setAttribute('aria-expanded', String(!collapsed));
+        if (collapsed && group.contains(document.activeElement)) {
+          collapseButton.focus({ preventScroll: true });
+        }
+      });
+      heading.classList.add('format-heading');
+      if (originalField.classList.contains('regular')) heading.style.width = 'var(--regular-width)';
+      heading.replaceChildren(
+        ...(group.classList.contains('focus-only') ? [] : [collapseButton]),
+        headingButton,
+        toggleButton,
+        createPuffTools(originalField, originalDeck, headingText)
+      );
+
+      // Separat kopiering av nedrycket, i utrymmet till höger om dess fält.
+      originalDeck.parentElement.appendChild(
+        createCopyButton(originalDeck, `nedryck för ${headingText}`, true)
+      );
+
+      headingButton.addEventListener('click', () => toggleButton.click());
+
+      const section = document.createElement('div');
+      section.className = 'alternative-block';
+      section.id = `${alternativeId}-section`;
+      section.setAttribute('aria-hidden', 'true');
+      section.inert = true;
+
+      const sectionInner = document.createElement('div');
+      sectionInner.className = 'alternative-block-inner';
+      if (originalField.classList.contains('regular')) {
+        sectionInner.classList.add('regular-alternative');
+      }
+
+      const alternativeField = originalField.cloneNode(false);
+      alternativeField.id = alternativeId;
+      alternativeField.value = '';
+      alternativeField.removeAttribute('title');
+
+      const alternativeDeck = originalDeck.cloneNode(false);
+      alternativeDeck.id = alternativeDeckId;
+      alternativeDeck.value = '';
+
+      const alternativeLabel = document.createElement('div');
+      alternativeLabel.className = 'label alternative-copy-heading';
+      alternativeLabel.append(
+        document.createTextNode('Alternativ'),
+        createPuffTools(alternativeField, alternativeDeck, `${headingText} alternativ`)
+      );
+
+      const headlineBox = originalField.parentElement.cloneNode(false);
+      headlineBox.appendChild(alternativeField);
+
+      const deckBox = originalDeck.parentElement.cloneNode(false);
+      deckBox.appendChild(alternativeDeck);
+      deckBox.appendChild(
+        createCopyButton(alternativeDeck, `nedryck för ${headingText} alternativ`, true)
+      );
+
+      sectionInner.append(alternativeLabel, headlineBox, deckBox);
+      section.appendChild(sectionInner);
+      group.appendChild(section);
+
+      registerHeadline(originalField, originalDeck, format.maxSize);
+      registerHeadline(alternativeField, alternativeDeck, format.maxSize);
+
+      toggleButton.addEventListener('click', () => {
+        // Ett dolt alternativ kan annars öppnas utan att användaren ser det.
+        if (group.classList.contains('is-collapsed')) {
+          collapseButton.click();
+        }
+
+        const opening = !section.classList.contains('is-open');
+
+        if (!opening && activeSourceId === alternativeId) {
+          originalField.focus();
+        }
+
+        section.classList.toggle('is-open', opening);
+        section.inert = !opening;
+        section.setAttribute('aria-hidden', String(!opening));
+        toggleButton.textContent = opening ? '−' : '+';
+        toggleButton.title = opening
+          ? 'Fäll ihop alternativet'
+          : 'Visa ett extra rubrikförslag';
+        toggleButton.setAttribute('aria-expanded', String(opening));
+        toggleButton.setAttribute(
+          'aria-label',
+          `${opening ? 'Dölj' : 'Visa'} alternativ för ${headingText}`
+        );
+
+        if (opening) {
+          fitHeadline(alternativeField, format.maxSize);
+          alternativeField.focus();
+        }
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. Rubrikmätning, storleksanpassning och inklistring
+    // -------------------------------------------------------------------------
+
+    function numericCssValue(value) {
+      const number = Number.parseFloat(value);
+      return Number.isFinite(number) ? number : 0;
+    }
+
+    function headlineFieldWidth(field) {
+      if (field.clientWidth > 0) return field.clientWidth;
+
+      const box = field.parentElement;
+      if (!box) return 0;
+
+      const style = getComputedStyle(box);
+      return Math.max(0,
+        numericCssValue(style.width)
+        - numericCssValue(style.paddingLeft)
+        - numericCssValue(style.paddingRight)
+      );
+    }
+
+    function headlineBoxWidth(field) {
+      const box = field.parentElement;
+      if (!box) return 0;
+
+      const renderedWidth = box.getBoundingClientRect().width;
+      return renderedWidth > 0
+        ? renderedWidth
+        : numericCssValue(getComputedStyle(box).width);
+    }
+
+    function measureHeadlineLines(field, fontSize) {
+      const style = getComputedStyle(field);
+      const fieldWidth = headlineFieldWidth(field);
+
+      Object.assign(headlineMirror.style, {
+        width: `${Math.max(1, fieldWidth - HEADLINE_MEASUREMENT_MARGIN)}px`,
+        fontFamily: style.fontFamily,
+        fontWeight: style.fontWeight,
+        fontStyle: style.fontStyle,
+        fontSize: `${fontSize}px`,
+        lineHeight: style.lineHeight === 'normal' ? 'normal' : `${fontSize}px`,
+        letterSpacing: style.letterSpacing,
+        textTransform: style.textTransform
+      });
+
+      // Nollbreddstecknet gör att en avslutande radbrytning räknas.
+      headlineMirror.textContent = `${field.value || ''}\u200b`;
+      const height = headlineMirror.getBoundingClientRect().height;
+      return { lines: Math.max(1, Math.ceil((height - .5) / fontSize)),
+        widthFits: headlineMirror.scrollWidth <= headlineMirror.clientWidth };
+    }
+
+    function fitHeadline(field, maxSize, precision = .25) {
+      const allowedLines = Number(field.dataset.lines) || 2;
+      if (!headlineFieldWidth(field)) return;
+
+      const fits = size => {
+        const measured = measureHeadlineLines(field, size);
+        return measured.lines <= allowedLines && measured.widthFits;
+      };
+      if (fits(maxSize)) {
+        field.style.fontSize = `${maxSize}px`;
+        field.title = '';
+        return;
+      }
+
+      let lower = HEADLINE_MIN_SIZE;
+      if (!measureHeadlineLines(field, lower).widthFits) lower = 1;
+      const minimum = lower;
+      let upper = maxSize;
+
+      while (upper - lower > precision) {
+        const middle = (lower + upper) / 2;
+        if (fits(middle)) {
+          lower = middle;
+        } else {
+          upper = middle;
+        }
+      }
+
+      field.style.fontSize = `${Math.max(minimum, lower - .5)}px`;
+      field.title = !fits(lower)
+        ? `Texten är för lång för ${allowedLines} rader`
+        : '';
+    }
+
+    function normalizePastedText(clipboardText, field) {
+      const normalized = clipboardText
+        .replace(/[\u200B\u2060\uFEFF]/g, '')
+        .replace(/\s+/gu, ' ')
+        .trim();
+
+      const start = field.selectionStart;
+      const end = field.selectionEnd;
+      const before = field.value.slice(0, start);
+      const after = field.value.slice(end);
+      const prefix = /^\s/.test(clipboardText) && before && !/\s$/.test(before) ? ' ' : '';
+      const suffix = /\s$/.test(clipboardText) && after && !/^\s/.test(after) ? ' ' : '';
+
+      return {
+        text: `${prefix}${normalized}${suffix}`,
+        start,
+        end
+      };
+    }
+
+    function handleHeadlinePaste(event, record) {
+      const clipboardText = event.clipboardData?.getData('text/plain');
+      if (!clipboardText) return;
+
+      event.preventDefault();
+      const { text, start, end } = normalizePastedText(clipboardText, record.field);
+
+      // insertText behåller normalt Chromes ångrahistorik. Reservmetoden
+      // fungerar även om det äldre API:t skulle saknas.
+      const inserted = document.execCommand('insertText', false, text);
+      if (!inserted) {
+        record.field.setRangeText(text, start, end, 'end');
+        record.field.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+
+      requestAnimationFrame(() => {
+        fitHeadline(record.field, record.maxSize);
+        if (activeSourceId === record.field.id) {
+
+        }
+      });
+    }
+
+    function bindRecord(record) {
+      const { field, deck, maxSize } = record;
+
+      for (const input of [field, deck]) {
+        input.addEventListener('input', event => rememberText(record, input.id + ':' + event.inputType));
+        input.addEventListener('keydown', event => {
+          if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'z') {
+            event.preventDefault(); stepHistory(field.id, event.shiftKey);
+          }
+        });
+      }
+      field.addEventListener('focus', () => {
+        activeSourceId = field.id;
+
+      });
+
+      field.addEventListener('input', () => {
+        activeSourceId = field.id;
+        fitHeadline(field, maxSize);
+
+      });
+
+      field.addEventListener('paste', event => handleHeadlinePaste(event, record));
+      field.addEventListener('keydown', event => {
+        if (!document.body.classList.contains('focus-mode') || event.key !== 'Enter'
+            || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey
+            || event.isComposing || event.keyCode === 229) return;
+        event.preventDefault();
+        if (event.repeat || !field.value.trim()) return;
+        saveArchiveVersion(field.id);
+        const next = createFocusDraft(Number(field.dataset.lines) || 2, field.closest('.format-group'));
+        next.focus();
+      });
+
+      deck.addEventListener('focus', () => {
+        activeSourceId = field.id;
+
+      });
+
+
+      fitHeadline(field, maxSize);
+    }
+
+    function recalculateAllHeadlines() {
+      headlineRecords.forEach(record => {
+        fitHeadline(record.field, record.maxSize);
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // 4–5. Bildhantering direkt i rubrikfältet
+    // -------------------------------------------------------------------------
+    let imageOwner = null;
+    let currentImageFile = null;
+    const imageButtons = new Map();
+    const imagePanel = document.createElement('div');
+    imagePanel.className = 'inline-image';
+    imagePanel.id = 'inline-image';
+    imagePanel.hidden = true;
+    imagePanel.innerHTML = `<button type="button" class="remove-image" aria-label="Ta bort bilden" hidden>×</button>
+      <label class="empty-image" for="inline-image-file">Klicka eller dra in bild</label>
+      <input type="file" id="inline-image-file" accept="image/*" hidden>
+      <img alt="Vald puffbild" draggable="true" hidden>`;
+    const imageInput = imagePanel.querySelector('input');
+    const image = imagePanel.querySelector('img');
+    const imagePlaceholder = imagePanel.querySelector('label');
+    const imageRemove = imagePanel.querySelector('button');
+
+    function createPuffTools(field, deck, description) {
+      const tools = document.createElement('div');
+      tools.className = 'puff-tools';
+      const undo = createHistoryButton(field, false), redo = createHistoryButton(field, true);
+      historyButtons.set(field.id, [undo, redo]);
+      tools.append(
+        createClearButton(field, deck, description),
+        createCopyButton(field, description),
+        createImageButton(field), undo, redo
+      );
+      return tools;
+    }
+
+    function createImageButton(field) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'image-toggle';
+      button.title = 'Visa eller dölj bild';
+      button.setAttribute('aria-label', 'Visa eller dölj bild');
+      button.setAttribute('aria-expanded', 'false');
+      button.setAttribute('aria-controls', 'inline-image');
+      button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 17 6-6 4 4 3-3 5 5"/></svg>';
+      imageButtons.set(field.id, button);
+      button.addEventListener('click', () => {
+        if (imageOwner === field.id && !imagePanel.hidden) {
+          imagePanel.hidden = true;
+          button.setAttribute('aria-expanded', 'false');
+          return;
+        }
+        const group = field.closest('.format-group');
+        if (group.classList.contains('is-collapsed') && !document.body.classList.contains('focus-mode')) {
+          group.querySelector('.collapse-format').click();
+        }
+        openImagePanel(field);
+      });
+      return button;
+    }
+
+    function openImagePanel(field) {
+      imageButtons.forEach(button => button.setAttribute('aria-expanded', 'false'));
+      imageOwner = field.id;
+      imagePanel.classList.toggle('regular-image', field.classList.contains('regular'));
+      field.parentElement.before(imagePanel);
+      imagePanel.hidden = false;
+      imageButtons.get(field.id).setAttribute('aria-expanded', 'true');
+      activeSourceId = field.id;
+    }
+
+    function setImageVisibility(hasImage) {
+      image.hidden = !hasImage;
+      imagePlaceholder.hidden = hasImage;
+      imageRemove.hidden = !hasImage;
+    }
+
+    function removeImage(track = true) {
+      const before = imageState();
+      currentImageFile = null;
+      if (imageObjectUrl) URL.revokeObjectURL(imageObjectUrl);
+      imageObjectUrl = null;
+      image.removeAttribute('src');
+      imageInput.value = '';
+      setImageVisibility(false);
+      imagePanel.hidden = true;
+      imageButtons.forEach(button => button.setAttribute('aria-expanded', 'false'));
+      imageOwner = null;
+      if (track) rememberImage(before, before.owner);
+    }
+
+    function loadImage(file) {
+      if (!file || !file.type.startsWith('image/')) return;
+      if (imageObjectUrl) URL.revokeObjectURL(imageObjectUrl);
+      currentImageFile = file;
+      imageObjectUrl = URL.createObjectURL(file);
+      image.onload = () => setImageVisibility(true);
+      image.onerror = () => setImageVisibility(false);
+      image.src = imageObjectUrl;
+    }
+
+    function findImageFile(files) {
+      return Array.from(files || []).find(file => file.type.startsWith('image/'));
+    }
+
+    const INTERNAL_IMAGE_TYPE = 'application/x-rubrikgranskaren-image';
+    function bindHeadlineImageEvents(field) {
+        field.addEventListener('dragover', event => {
+          const types = Array.from(event.dataTransfer.types);
+          if (types.includes(INTERNAL_IMAGE_TYPE) || types.includes('Files')) {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = types.includes(INTERNAL_IMAGE_TYPE) ? 'move' : 'copy';
+          }
+        });
+        field.addEventListener('drop', event => {
+          if (event.dataTransfer.getData(INTERNAL_IMAGE_TYPE) === 'move' && imageObjectUrl) {
+            event.preventDefault();
+            event.stopPropagation();
+            const before = imageState();
+            openImagePanel(field);
+            rememberImage(before, field.id);
+            return;
+          }
+          const file = findImageFile(event.dataTransfer.files);
+          if (!file) return;
+          event.preventDefault();
+          event.stopPropagation();
+          const before = imageState();
+          openImagePanel(field);
+          loadImage(file);
+          rememberImage(before, field.id);
+        });
+    }
+
+    function bindImageEvents() {
+      image.addEventListener('dragstart', event => {
+        if (!imageObjectUrl) { event.preventDefault(); return; }
+        event.dataTransfer.setData(INTERNAL_IMAGE_TYPE, 'move');
+        event.dataTransfer.effectAllowed = 'move';
+      });
+      headlineRecords.forEach(({ field }) => bindHeadlineImageEvents(field));
+      imageRemove.addEventListener('click', removeImage);
+      imageInput.addEventListener('change', () => { const before = imageState(); loadImage(imageInput.files[0]); rememberImage(before, imageOwner); imageInput.value = ''; });
+      image.addEventListener('click', () => imageInput.click());
+      for (const name of ['dragenter', 'dragover']) {
+        imagePanel.addEventListener(name, event => {
+          event.preventDefault();
+          imagePlaceholder.classList.add('drag');
+        });
+      }
+      imagePanel.addEventListener('dragleave', () => imagePlaceholder.classList.remove('drag'));
+      imagePanel.addEventListener('drop', event => {
+        event.preventDefault();
+        imagePlaceholder.classList.remove('drag');
+        const before = imageState();
+        loadImage(findImageFile(event.dataTransfer.files));
+        rememberImage(before, imageOwner);
+      });
+      window.addEventListener('dragover', event => event.preventDefault());
+      window.addEventListener('drop', event => event.preventDefault());
+      document.addEventListener('paste', event => {
+        const file = findImageFile(event.clipboardData?.files);
+        const record = headlineRecords.get(activeSourceId);
+        if (file && record && record.field.getClientRects().length) {
+          event.preventDefault();
+          const before = imageState();
+          openImagePanel(record.field);
+          loadImage(file);
+          rememberImage(before, record.field.id);
+        }
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. Lokalt rubrikarkiv: 15 sekunders paus, rullande 24 timmar
+    // -------------------------------------------------------------------------
+    const ARCHIVE_KEY = 'rubrikgranskaren.archive.v1';
+    const ARCHIVE_DELAY = 15000;
+    const ARCHIVE_MAX_AGE = 24 * 60 * 60 * 1000;
+    const ARCHIVE_MAX_ITEMS = 1000;
+    const ARCHIVE_VISIBLE_ITEMS = 100; // Visa högst 100 åt gången; sök i alla 1000.
+    const archivePanel = byId('archive-panel');
+    const archiveList = byId('archive-list');
+    const archiveCount = byId('archive-count');
+    const archiveToggle = byId('archive-toggle');
+    const archiveSearchToggle = byId('archive-search-toggle');
+    const archiveSearch = byId('archive-search');
+    const archiveTimers = new Map();
+    let archiveEntries = readArchive();
+
+    function readArchive() {
+      try {
+        const value = JSON.parse(localStorage.getItem(ARCHIVE_KEY) || '[]');
+        if (!Array.isArray(value)) return [];
+
+        return value.filter(item =>
+          item
+          && typeof item.id === 'string'
+          && typeof item.headline === 'string'
+          && typeof item.deck === 'string'
+          && Number.isFinite(item.savedAt)
+        );
+      } catch (error) {
+        console.warn('Arkivet kunde inte läsas:', error);
+        return [];
+      }
+    }
+
+    function pruneArchive() {
+      const cutoff = Date.now() - ARCHIVE_MAX_AGE;
+      archiveEntries = archiveEntries.filter(item => item.savedAt >= cutoff && (headlineRecords.has(item.id) || /^focus-draft-[123]-\d+(?:-alt)?$/.test(item.id)))
+        .sort((a, b) => b.savedAt - a.savedAt).slice(0, ARCHIVE_MAX_ITEMS);
+    }
+
+    function persistArchive() {
+      pruneArchive();
+      try { localStorage.setItem(ARCHIVE_KEY, JSON.stringify(archiveEntries)); }
+      catch (error) { console.warn('Arkivet kunde inte sparas:', error); }
+      if (!archivePanel.hidden) renderArchive();
+    }
+
+    function saveArchiveVersion(id) {
+      const record = headlineRecords.get(id);
+      if (!record) return;
+      const headline = record.field.value;
+      const deck = record.deck.value;
+      // Arkivet ska innehålla användbara rubriker, inte korta skrivfragment.
+      // Enradare i Fokus får vara kortare, men aldrig tomma.
+      const trimmedHeadline = headline.trim();
+      if (!trimmedHeadline) return;
+      if (Number(record.field.dataset.lines) !== 1) {
+        const wordCount = trimmedHeadline.split(/\s+/u).filter(word => /[\p{L}\p{N}]/u.test(word)).length;
+        if (wordCount < 4 || Array.from(trimmedHeadline).length < 20) return;
+      }
+      // Undvik identiska på varandra följande versioner av samma fält.
+      const latest = archiveEntries.find(item => item.id === id);
+      if (latest && latest.headline === headline && latest.deck === deck) return;
+      archiveEntries.unshift({ id, headline, deck, savedAt: Date.now() });
+      persistArchive();
+    }
+
+    function scheduleArchiveSave(id) {
+      clearTimeout(archiveTimers.get(id));
+      archiveTimers.set(id, setTimeout(() => {
+        archiveTimers.delete(id);
+        saveArchiveVersion(id);
+      }, ARCHIVE_DELAY));
+    }
+
+    function revealArchivedField(record) {
+      const group = record.field.closest('.format-group');
+      if (!group) return;
+
+      if (group.classList.contains('focus-only')
+          && !document.body.classList.contains('focus-mode')) {
+        setFocusMode(true);
+      } else if (group.classList.contains('overview-only')
+          && document.body.classList.contains('focus-mode')) {
+        setFocusMode(false);
+      }
+
+      if (group.classList.contains('is-collapsed')) {
+        group.querySelector('.collapse-format')?.click();
+      }
+    }
+
+    function restoreArchiveVersion(item) {
+      const match = /^focus-draft-([123])-(\d+)(?:-alt)?$/.exec(item.id);
+      const targetId = match ? ({1: 'focus-1', 2: 'xl-2', 3: 'xl-3'}[match[1]]) : item.id;
+      if (match && !document.body.classList.contains('focus-mode')) setFocusMode(true);
+      const record = headlineRecords.get(targetId);
+      if (!record) return;
+
+      revealArchivedField(record);
+      if (match) {
+        const group = record.field.closest('.format-group');
+        const wrapper = group.parentElement;
+        wrapper.prepend(group);
+      }
+      clearTimeout(archiveTimers.get(targetId));
+
+      // Bevara aktuell version före återställning om den skiljer sig.
+      saveArchiveVersion(targetId);
+      record.field.value = item.headline;
+      record.deck.value = item.deck;
+      rememberText(record, "archive");
+      fitHeadline(record.field, record.maxSize);
+
+      // Öppna alternativfältet om den sparade rubriken hör dit.
+      if (targetId.endsWith('-alt')) {
+        const section = byId(`${targetId}-section`);
+        if (section && !section.classList.contains('is-open')) {
+          document.querySelector(`[aria-controls="${targetId}-section"]`)?.click();
+        }
+      }
+
+      activeSourceId = targetId;
+      record.field.focus();
+
+      scheduleArchiveSave(targetId);
+      archivePanel.hidden = true;
+      archiveToggle.setAttribute('aria-expanded', 'false');
+    }
+
+    // Beräkna en proportionellt nedskalad radbredd för arkivets rubrik.
+    // En dold kopia av originalfältet används så att den aktuella rubriken
+    // i redigeraren aldrig ändras. Arkivtexten förblir 17 px stor.
+    function archiveHeadlineWidth(item) {
+      const record = headlineRecords.get(item.id);
+      if (!record) return null;
+      const source = record.field;
+      const probe = source.cloneNode(false);
+      probe.removeAttribute('id');
+      probe.value = item.headline;
+      Object.assign(probe.style, {
+        position: 'absolute',
+        left: '-10000px',
+        top: '0',
+        visibility: 'hidden',
+        width: `${headlineFieldWidth(source)}px`
+      });
+      document.body.appendChild(probe);
+      fitHeadline(probe, record.maxSize);
+      const fittedSize = parseFloat(getComputedStyle(probe).fontSize);
+      const sourceWidth = probe.clientWidth;
+      probe.remove();
+      if (!fittedSize || !sourceWidth) return null;
+      return Math.max(1, (sourceWidth - HEADLINE_MEASUREMENT_MARGIN) * 17 / fittedSize);
+    }
+
+    function renderArchive() {
+      pruneArchive();
+      archiveList.replaceChildren();
+      archiveCount.textContent = `${archiveEntries.length} versioner`;
+      if (!archiveEntries.length) {
+        const empty = document.createElement('span');
+        empty.textContent = 'Inga sparade rubriker ännu.';
+        archiveList.appendChild(empty);
+        return;
+      }
+      const formatter = new Intl.DateTimeFormat('sv-SE', {
+        hour: '2-digit',
+        minute: '2-digit',
+        day: 'numeric',
+        month: 'short'
+      });
+      const query = archiveSearch.value.trim().toLocaleLowerCase('sv-SE');
+      const matches = query
+        ? archiveEntries.filter(item => item.headline.toLocaleLowerCase('sv-SE').includes(query))
+        : archiveEntries;
+      if (!matches.length) {
+        const empty = document.createElement('span');
+        empty.textContent = 'Inga matchande rubriker.';
+        archiveList.appendChild(empty);
+        return;
+      }
+      matches.slice(0, ARCHIVE_VISIBLE_ITEMS).forEach(item => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'archive-entry';
+        const meta = document.createElement('small');
+        const alternativeSuffix = item.id.endsWith('-alt') ? ' (alternativ)' : '';
+        meta.textContent = [
+          formatter.format(new Date(item.savedAt)),
+          `${item.id.replace(/-/g, ' ')}${alternativeSuffix}`
+        ].join(' · ');
+        const headline = document.createElement('strong');
+        headline.textContent = item.headline || '(Ingen rubrik)';
+        const visualWidth = archiveHeadlineWidth(item);
+        if (visualWidth !== null) {
+          headline.style.width = `${visualWidth}px`;
+        }
+        const deck = document.createElement('span');
+        deck.textContent = item.deck;
+        button.append(meta, headline, deck);
+        button.addEventListener('click', () => restoreArchiveVersion(item));
+        archiveList.appendChild(button);
+      });
+    }
+
+    function initializeArchive() {
+      persistArchive();
+      archiveSearchToggle.addEventListener('click', () => {
+        const opening = archiveSearch.hidden;
+        archiveSearch.hidden = !opening;
+        archiveSearchToggle.setAttribute('aria-expanded', String(opening));
+        if (opening) archiveSearch.focus();
+        else { archiveSearch.value = ''; renderArchive(); }
+      });
+      archiveSearch.addEventListener('input', renderArchive);
+      archiveSearch.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+          archiveSearchToggle.click();
+          archiveSearchToggle.focus();
+        }
+      });
+      archiveToggle.addEventListener('click', () => {
+        archivePanel.hidden = !archivePanel.hidden;
+        archiveToggle.setAttribute('aria-expanded', String(!archivePanel.hidden));
+        if (!archivePanel.hidden) renderArchive();
+      });
+      // Stäng arkivet när användaren klickar utanför arkivet och Arkiv-knappen.
+      // Påverka inte klicket i övrigt: redigering och andra kontroller ska fungera direkt.
+      document.addEventListener('pointerdown', event => {
+        if (archivePanel.hidden) return;
+        if (archivePanel.contains(event.target) || archiveToggle.contains(event.target)) return;
+        archivePanel.hidden = true;
+        archiveToggle.setAttribute('aria-expanded', 'false');
+      });
+      headlineRecords.forEach((record, id) => {
+        record.field.addEventListener('input', () => scheduleArchiveSave(id));
+        record.deck.addEventListener('input', () => scheduleArchiveSave(id));
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // 7. Initiering
+    // -------------------------------------------------------------------------
+
+    // Fokus är ett visningsläge, inte en ny uppsättning kopior av XL-fälten.
+    // Alla texter och nedryck behålls när läget växlas.
+    const FOCUS_STORAGE_KEY = 'rubrikgranskaren.focus-mode.v1';
+    const FOCUS_INTRO_SEEN_KEY = 'rubrikgranskaren.focus-intro-seen.v1';
+    const focusIntro = byId('focus-intro');
+    let focusIntroTimer = null;
+    let initializingFocusMode = false;
+
+    function hideFocusIntro() {
+      clearTimeout(focusIntroTimer);
+      focusIntroTimer = null;
+      focusIntro.hidden = true;
+    }
+
+    function showFocusIntroOnce() {
+      let alreadySeen = false;
+      try { alreadySeen = localStorage.getItem(FOCUS_INTRO_SEEN_KEY) === '1'; }
+      catch (error) { /* Lokal lagring kan vara blockerad. */ }
+      if (alreadySeen) return;
+      try { localStorage.setItem(FOCUS_INTRO_SEEN_KEY, '1'); }
+      catch (error) { console.warn('Kunde inte spara Fokus-introduktion', error); }
+      focusIntro.hidden = false;
+      focusIntroTimer = setTimeout(hideFocusIntro, 60000);
+    }
+
+    const focusToggle = byId('focus-toggle');
+    const focusLabel = byId('focus-label');
+    const focusGroups = ['xl-2', 'xl-3'];
+
+    function setFocusMode(enabled) {
+      if (enabled) {
+        if (!initializingFocusMode) showFocusIntroOnce();
+      } else {
+        hideFocusIntro();
+      }
+      const wasFocused = document.activeElement;
+      const oldActive = activeSourceId;
+      const previousScrollY = window.scrollY;
+      document.body.classList.toggle('focus-mode', enabled);
+      focusToggle.setAttribute('aria-checked', String(enabled));
+      focusToggle.setAttribute('aria-label', enabled ? 'Fokusläge på' : 'Fokusläge av');
+      focusToggle.title = enabled ? 'Visa alla rubrikformat' : 'Visa endast 1, 2 och 3 rader';
+
+      // Etiketterna ändras, men de kalibrerade XL-fälten ändras inte.
+      for (const [id, label] of [['xl-2', '2 rader'], ['xl-3', '3 rader']]) {
+        const group = byId(id).closest('.format-group');
+        const heading = group.querySelector('.clickable-heading');
+        if (heading) heading.textContent = enabled ? label : `XL · ${label}`;
+      }
+
+      // Om ett dolt fält var aktivt, visa i stället det befintliga XL-fältet.
+      if (enabled && !['focus-1', ...focusGroups,
+          'focus-1-alt', 'xl-2-alt', 'xl-3-alt'].includes(oldActive)) {
+        activeSourceId = 'xl-2';
+      }
+      if (!enabled && (oldActive.startsWith('focus-1') || oldActive.startsWith('focus-draft-'))) {
+        activeSourceId = 'xl-2';
+      }
+      if (enabled && wasFocused instanceof HTMLElement &&
+          wasFocused.closest('.overview-only')) {
+        byId('xl-2').focus({ preventScroll: true });
+      }
+      try { localStorage.setItem(FOCUS_STORAGE_KEY, enabled ? '1' : '0'); }
+      catch (error) { console.warn('Kunde inte spara arbetsläge', error); }
+      // Håll kvar användarens scrollposition (så långt den nya sidhöjden tillåter).
+      // Motverkar Chromes scroll anchoring när fem fält blir tre.
+      window.scrollTo({ top: previousScrollY, behavior: 'instant' });
+      requestAnimationFrame(() => {
+        recalculateAllHeadlines();
+
+        window.scrollTo({ top: previousScrollY, behavior: 'instant' });
+      });
+    }
+
+    function initializeFocusMode() {
+      focusToggle.addEventListener('click', () =>
+        setFocusMode(!document.body.classList.contains('focus-mode')));
+      focusLabel.addEventListener('click', () => focusToggle.click());
+      let saved = false;
+      try { saved = localStorage.getItem(FOCUS_STORAGE_KEY) === '1'; }
+      catch (error) { /* Privat läge eller blockerad lagring. */ }
+      if (saved) {
+        // Redan anvant Fokus i en tidigare version.
+        initializingFocusMode = true;
+        setFocusMode(true);
+        initializingFocusMode = false;
+      }
+    }
+
+
+    // Demonstrationsvideon öppnas vid Info utan att lämna redigeringsytan.
+    function initializeVideoPopover() {
+      const trigger = byId('video-trigger');
+      const panel = byId('video-popover');
+      const frame = byId('video-frame');
+      const closeButton = byId('video-close');
+      const embedUrl = 'https://drive.google.com/file/d/1SWDvGUG_xaz2xifz8poDpf90jYG_v-7D/preview?autoplay=1&mute=1';
+
+      function positionPanel() {
+        // Centrera det stora videofönstret inom det synliga webbläsarfönstret.
+        const rect = panel.getBoundingClientRect();
+        panel.style.left = `${Math.max(12, (window.innerWidth - rect.width) / 2)}px`;
+        panel.style.top = `${Math.max(12, (window.innerHeight - rect.height) / 2)}px`;
+      }
+
+      function closeVideo() {
+        if (panel.hidden) return;
+        panel.hidden = true;
+        trigger.setAttribute('aria-expanded', 'false');
+        frame.removeAttribute('src'); // Stoppa uppspelningen när fönstret stängs.
+      }
+
+      trigger.addEventListener('click', event => {
+        event.preventDefault();
+        if (!panel.hidden) { closeVideo(); return; }
+        panel.hidden = false;
+        trigger.setAttribute('aria-expanded', 'true');
+        frame.src = embedUrl;
+        positionPanel();
+      });
+      closeButton.addEventListener('click', closeVideo);
+      document.addEventListener('pointerdown', event => {
+        if (!panel.hidden && !panel.contains(event.target) && !trigger.contains(event.target)) closeVideo();
+      });
+      document.addEventListener('keydown', event => {
+        if (event.key === 'Escape') closeVideo();
+      });
+      window.addEventListener('resize', () => { if (!panel.hidden) positionPanel(); });
+    }
+
+    // Extra rubrikförslag i Fokus. Samma format och verktyg som originalfältet.
+    let focusDraftCounter = 0;
+    function createFocusDraft(lines, afterGroup = null, savedId = null) {
+      const id = savedId || `focus-draft-${lines}-${++focusDraftCounter}`;
+      if (headlineRecords.has(id)) return headlineRecords.get(id).field;
+      const group = document.createElement('div');
+      group.className = 'format-group focus-only';
+      const label = lines === 1 ? '1 rad' : `${lines} rader`;
+      group.innerHTML = `<div class="label">${label}</div><div class="box"><textarea class="xl" data-lines="${lines}" id="${id}"></textarea></div><div class="deck-box deck-gap"><textarea class="decktext" id="deck-${id}" placeholder="nedryck"></textarea></div>`;
+      if (afterGroup) afterGroup.after(group);
+      else document.querySelector('.wrapper').appendChild(group);
+      buildFormat({ id, deckId: `deck-${id}`, maxSize: 74 });
+      for (const key of [id, `${id}-alt`]) {
+        const record = headlineRecords.get(key);
+        bindRecord(record);
+        bindHeadlineImageEvents(record.field);
+        record.field.addEventListener('input', () => scheduleArchiveSave(key));
+        record.deck.addEventListener('input', () => scheduleArchiveSave(key));
+      }
+      return headlineRecords.get(id).field;
+    }
+
+    function restoreFocusDraftFormats() {
+      // Återskapa endast vid återställning; arkivet behåller dynamiska format.
+      for (const item of archiveEntries) {
+        const match = /^focus-draft-([123])-(\d+)(?:-alt)?$/.exec(item.id);
+        if (match) focusDraftCounter = Math.max(focusDraftCounter, Number(match[2]));
+      }
+    }
+
+    function initialize() {
+      document.querySelector(".wrapper").appendChild(imagePanel);
+      BASE_FORMATS.forEach(buildFormat);
+      headlineRecords.forEach(bindRecord);
+      restoreFocusDraftFormats();
+      initializeArchive();
+      initializeFocusMode();
+      initializeVideoPopover();
+
+
+
+
+
+      bindImageEvents();
+
+
+
+
+      window.addEventListener('resize', () => {
+        recalculateAllHeadlines();
+
+      });
+
+      document.fonts.ready.then(() => {
+        recalculateAllHeadlines();
+
+      });
+    }
+
+    initialize();
+  </script>
+
+  <!-- Cloudflare Web Analytics -->
+  <script
+    type="module"
+    src="https://static.cloudflareinsights.com/beacon.min.js"
+    data-cf-beacon='{"token":"4764fa06da20451da03dd9b31d4d254a"}'
+  ></script>
+  <!-- End Cloudflare Web Analytics -->
+</body>
+</html>
