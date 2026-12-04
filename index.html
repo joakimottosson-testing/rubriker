@@ -2,11 +2,8 @@
 <!--
   RUBRIKGRANSKAREN
 
-  Skapad av Joakim Ottosson.
-  Första versionen utvecklad omkring 2020 och byggd helt självständigt.
-  Vidareutvecklad senare med hjälp av AI.
-
-  © Joakim Ottosson
+  Idé, design och utveckling: © Joakim Ottosson
+  Utvecklad 2020–2026. AI-stödd vidareutveckling.
 -->
 <html lang="sv">
 <head>
@@ -381,7 +378,7 @@
     }
 
     textarea.regular {
-      height: 91.9285714286px;
+      height: 104px;
       font-size: 45.9642857143px;
     }
 
@@ -668,9 +665,9 @@
     }
 
     textarea.xl[data-lines='1'] {
-      height: 91.9285714286px;
-      padding-top: 8.9642857143px;
-      padding-bottom: 8.9642857143px;
+      height: 104px;
+      padding-top: 15px;
+      padding-bottom: 15px;
     }
 
     .mode-control {
@@ -838,7 +835,7 @@
     .history-button svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .history-button:hover { color: #555; }
     .history-button:disabled { opacity: .35; cursor: default; }
-    .puff-tools > button { height: 20px !important; }
+    .puff-tools > button { height: 22px !important; }
     body:not(.focus-mode) .format-group.is-collapsed > .format-heading .puff-tools { display: none; }
     .focus-draft-remove {
       margin-left: auto;
@@ -1843,7 +1840,7 @@
       // Undvik identiska på varandra följande versioner av samma fält.
       const latest = archiveEntries.find(item => item.id === id);
       if (latest && latest.headline === headline && latest.deck === deck) return;
-      archiveEntries.unshift({ id, headline, deck, savedAt: Date.now() });
+      archiveEntries.unshift({ id, headline, deck, visualLines: archiveVisualLines({ id, headline }, record), savedAt: Date.now() });
       persistArchive();
     }
 
@@ -1910,30 +1907,51 @@
       archiveToggle.setAttribute('aria-expanded', 'false');
     }
 
-    // Beräkna en proportionellt nedskalad radbredd för arkivets rubrik.
-    // En dold kopia av originalfältet används så att den aktuella rubriken
-    // i redigeraren aldrig ändras. Arkivtexten förblir 17 px stor.
-    function archiveHeadlineWidth(item) {
-      const record = headlineRecords.get(item.id);
-      if (!record) return null;
+    // Preserve visual line breaks separately from the editable original text.
+    function archiveVisualLines(item, liveRecord = null) {
+      const baseId = item.id.replace(/-alt$/, '');
+      const draft = /^focus-draft-([123])-\d+$/.exec(baseId);
+      const sourceId = draft ? ({1: 'focus-1', 2: 'xl-2', 3: 'xl-3'}[draft[1]]) : baseId;
+      const record = liveRecord || headlineRecords.get(item.id) || headlineRecords.get(sourceId);
+      if (!record) return item.headline;
       const source = record.field;
       const probe = source.cloneNode(false);
       probe.removeAttribute('id');
       probe.value = item.headline;
       Object.assign(probe.style, {
-        position: 'absolute',
-        left: '-10000px',
-        top: '0',
-        visibility: 'hidden',
+        position: 'absolute', left: '-10000px', top: '0', visibility: 'hidden',
         width: `${headlineFieldWidth(source)}px`
       });
       document.body.appendChild(probe);
-      fitHeadline(probe, record.maxSize);
-      const fittedSize = parseFloat(getComputedStyle(probe).fontSize);
-      const sourceWidth = probe.clientWidth;
-      probe.remove();
-      if (!fittedSize || !sourceWidth) return null;
-      return Math.max(1, (sourceWidth - HEADLINE_MEASUREMENT_MARGIN) * 17 / fittedSize);
+      if (!liveRecord) fitHeadline(probe, record.maxSize);
+      const style = getComputedStyle(probe);
+      const mirror = document.createElement('div');
+      Object.assign(mirror.style, {
+        position: 'absolute', left: '-10000px', top: '0', visibility: 'hidden',
+        width: `${probe.clientWidth}px`, fontFamily: style.fontFamily,
+        fontSize: style.fontSize, fontWeight: style.fontWeight,
+        letterSpacing: style.letterSpacing, lineHeight: style.lineHeight,
+        whiteSpace: 'pre-wrap', overflowWrap: 'break-word', wordBreak: 'normal'
+      });
+      mirror.textContent = item.headline;
+      document.body.appendChild(mirror);
+      const node = mirror.firstChild;
+      const range = document.createRange();
+      let previousTop = null, result = '', offset = 0;
+      for (const ch of item.headline) {
+        range.setStart(node, offset);
+        offset += ch.length;
+        range.setEnd(node, offset);
+        const rect = range.getBoundingClientRect();
+        if (ch === '\n') { result += ch; previousTop = null; continue; }
+        if (rect.height && rect.width) {
+          if (previousTop !== null && Math.abs(rect.top - previousTop) > 1) result += '\n';
+          previousTop = rect.top;
+        }
+        result += ch;
+      }
+      mirror.remove(); probe.remove();
+      return result.split('\n').map(line => line.trimEnd()).join('\n');
     }
 
     function renderArchive() {
@@ -1973,11 +1991,10 @@
           `${item.id.replace(/-/g, ' ')}${alternativeSuffix}`
         ].join(' · ');
         const headline = document.createElement('strong');
-        headline.textContent = item.headline || '(Ingen rubrik)';
-        const visualWidth = archiveHeadlineWidth(item);
-        if (visualWidth !== null) {
-          headline.style.width = `${visualWidth}px`;
-        }
+        headline.textContent = typeof item.visualLines === 'string'
+          ? item.visualLines : archiveVisualLines(item);
+        headline.style.whiteSpace = 'pre';
+        headline.style.overflowWrap = 'normal';
         const deck = document.createElement('span');
         deck.textContent = item.deck;
         button.append(meta, headline, deck);
